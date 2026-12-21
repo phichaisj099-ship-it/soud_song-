@@ -1,0 +1,32 @@
+<!doctype html><html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SongQ ขอเพลง</title><link href="https://fonts.googleapis.com/css2?family=Anuphan:wght@400;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css"></head><body>
+<h1>SongQ ขอเพลง</h1>
+<form id="f">
+<input id="title" placeholder="ชื่อเพลง" required maxlength="100">
+<input id="artist" placeholder="ศิลปิน" maxlength="80">
+<input id="name" placeholder="ชื่อเล่น" maxlength="40">
+<input id="note" placeholder="ข้อความถึงนักดนตรี (คนอื่นเห็นได้)" maxlength="200">
+<button class="main">ส่งคำขอเพลง</button>
+</form>
+<p id="msg" role="status"></p>
+<h2>คิวเพลงคืนนี้</h2><ul id="list"></ul>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script><script src="config.js"></script><script src="app.js"></script>
+<script>
+const table = (new URLSearchParams(location.search).get("t") || "1").slice(0, 10);
+async function show() {
+  const rows = await store.list();
+  $("list").replaceChildren(...rows.map(r => {
+    const li = el("li", r.title + (r.artist ? " / " + r.artist : ""));
+    li.append(el("small", STATUS[r.status])); return li;
+  }));
+}
+$("f").onsubmit = async e => {
+  e.preventDefault();
+  try {
+    await store.add({ table_no: table, title: $("title").value.trim(), artist: $("artist").value.trim(), name: $("name").value.trim(), note: $("note").value.trim() });
+    $("f").reset(); $("msg").textContent = "ส่งคำขอเพลงแล้ว"; show();
+  } catch (err) { $("msg").textContent = "ส่งไม่สำเร็จ: " + err.message; }
+};
+watch(show);
+</script></body></html>

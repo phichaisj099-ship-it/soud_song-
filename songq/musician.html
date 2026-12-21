@@ -1,0 +1,73 @@
+<!doctype html><html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SongQ นักดนตรี</title><link href="https://fonts.googleapis.com/css2?family=Anuphan:wght@400;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css"></head><body>
+<h1>SongQ นักดนตรี</h1>
+<form id="login" hidden><input id="email" type="email" placeholder="อีเมล" required><input id="pass" type="password" placeholder="รหัสผ่าน" required><button class="main">เข้าสู่ระบบ</button><p id="err"></p></form>
+<main id="app" hidden>
+<section id="sheetBox" hidden>
+<h2 id="now"></h2>
+<button id="down">คีย์ -</button><button id="up">คีย์ +</button><button id="scroll">เลื่อนอัตโนมัติ</button><button id="edit">แก้ไข</button>
+<pre id="sheet"></pre>
+<div id="editor" hidden><textarea id="text" rows="12" placeholder="พิมพ์คอร์ดและเนื้อเพลง (บรรทัดคอร์ดแยกจากบรรทัดเนื้อ)"></textarea><button id="save" class="main">บันทึกลงคลังเพลง</button></div>
+<p><a id="find" target="_blank" rel="noopener">ค้นคอร์ดและเนื้อเพลงบนเว็บ</a></p>
+</section>
+<ul id="list"></ul>
+<details><summary>สร้าง QR ประจำโต๊ะ</summary><input id="tno" value="1" placeholder="เลขโต๊ะ"><button id="mk">สร้าง QR</button><div id="qr"></div><small id="link"></small></details>
+</main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script><script src="config.js"></script><script src="app.js"></script>
+<script>
+const NOTES = ["C","C#","D","D#","E","F","F#","G","G#","A","A#","B"];
+const FLAT = { Db:"C#", Eb:"D#", Gb:"F#", Ab:"G#", Bb:"A#" };
+const CHORD = /^[A-G][#b]?(m|maj|min|dim|aug|sus|add|M)?\d*((sus|add|b|#)\d+)*(\/[A-G][#b]?)?$/;
+let cur = null, key = 0, raw = "", timer = null;
+const shift = n => NOTES[(NOTES.indexOf(FLAT[n] || n) + key + 120) % 12] || n;
+const transpose = text => text.split("\n").map(line => {
+  const words = line.trim().split(/\s+/).filter(w => w !== "|");
+  return words.every(w => CHORD.test(w)) ? line.replace(/[A-G][#b]?/g, shift) : line;
+}).join("\n");
+const draw = () => $("sheet").textContent = raw ? transpose(raw) : "ยังไม่มีคอร์ดในคลัง กด แก้ไข เพื่อเพิ่ม";
+const norm = r => (r.title + " - " + (r.artist || "")).toLowerCase().trim();
+async function open_(r) {
+  cur = r; key = 0;
+  raw = (await store.songs()).find(s => s.title === norm(r))?.sheet || "";
+  $("sheetBox").hidden = false; $("editor").hidden = true;
+  $("now").textContent = r.title;
+  $("find").href = "https://www.google.com/search?q=" + encodeURIComponent(`คอร์ด เนื้อเพลง ${r.title} ${r.artist || ""}`);
+  draw(); scrollTo(0, 0);
+}
+async function show() {
+  const rows = (await store.list()).filter(r => r.status === "waiting" || r.status === "playing");
+  $("list").replaceChildren(...(rows.length ? rows.map(r => {
+    const li = el("li", r.title + (r.artist ? " / " + r.artist : ""));
+    li.append(el("small", `โต๊ะ ${r.table_no} ${r.name || ""} ${r.note || ""} (${STATUS[r.status]})`));
+    li.append(el("button", "ดูคอร์ด", { onclick: () => open_(r) }));
+    for (const [s, label] of [["playing","เล่น"],["done","เล่นจบ"],["skipped","ข้าม"]])
+      li.append(el("button", label, { onclick: async () => { await store.setStatus(r.id, s); show(); } }));
+    return li;
+  }) : [el("li", "ยังไม่มีคำขอเพลง")]));
+}
+$("up").onclick = () => { key++; draw(); };
+$("down").onclick = () => { key--; draw(); };
+$("edit").onclick = () => { $("editor").hidden = false; $("text").value = raw; };
+$("save").onclick = async () => {
+  try { raw = $("text").value; await store.saveSong(norm(cur), raw); key = 0; $("editor").hidden = true; draw(); }
+  catch (e) { alert("บันทึกไม่สำเร็จ: " + e.message); }
+};
+$("scroll").onclick = () => {
+  if (timer) { clearInterval(timer); timer = null; }
+  else timer = setInterval(() => $("sheet").scrollTop += 1, 80);
+};
+$("mk").onclick = () => {
+  const url = new URL("index.html?t=" + encodeURIComponent($("tno").value), location.href).href;
+  $("qr").replaceChildren(); new QRCode($("qr"), url); $("link").textContent = url;
+};
+function start() { $("login").hidden = true; $("app").hidden = false; watch(show); }
+$("login").onsubmit = async e => {
+  e.preventDefault();
+  const { error } = await db.auth.signInWithPassword({ email: $("email").value, password: $("pass").value });
+  if (error) $("err").textContent = error.message; else start();
+};
+if (demo) start();
+else db.auth.getSession().then(({ data }) => data.session ? start() : $("login").hidden = false);
+</script></body></html>
